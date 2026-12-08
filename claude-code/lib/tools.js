@@ -48,7 +48,9 @@ export const pathCandidates = (file, cwd) => {
   const root = cwd ? collapse(slash(cwd)).replace(/\/+$/, '') : '';
   if (!root && !isAbsolutePath(input)) return [collapse(input)];
   const abs = collapse(isAbsolutePath(input) ? input : `${root}/${input}`);
-  if (root && abs.startsWith(`${root}/`)) return [abs.slice(root.length + 1), abs];
+  // Drive letters are case-insensitive: c:/w/p is inside C:/w/p.
+  const drive = (p) => p.replace(/^[A-Za-z]:/, (d) => d.toUpperCase());
+  if (root && drive(abs).startsWith(`${drive(root)}/`)) return [abs.slice(root.length + 1), abs];
   return [abs];
 };
 

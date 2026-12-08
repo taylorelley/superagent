@@ -278,6 +278,8 @@ test('tool calls map to rule actions and resources', () => {
   assert.deepEqual(pathCandidates('/w/p/src/a.js', '/w/p'), ['src/a.js', '/w/p/src/a.js']);
   assert.deepEqual(pathCandidates('./src/a.js', '/w/p'), ['src/a.js', '/w/p/src/a.js']);
   assert.deepEqual(pathCandidates('C:\\w\\p\\a.js', 'C:\\w\\p'), ['a.js', 'C:/w/p/a.js']);
+  assert.deepEqual(pathCandidates('c:/w/p/a.js', 'C:/w/p'), ['a.js', 'c:/w/p/a.js']);
+  assert.deepEqual(pathCandidates('c:/w/px/a.js', 'C:/w/p'), ['c:/w/px/a.js']);
   assert.deepEqual(toolRequest('Agent', { subagent_type: 'Explore' }), {
     action: 'subagent',
     resources: ['Explore'],
