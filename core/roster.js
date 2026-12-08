@@ -43,14 +43,14 @@ export const ROSTER = [
     // pattern "*", so the tool is not hidden, only scoped to the workspace the
     // orchestrator legitimately writes: briefs and notes under .superagent/,
     // and the specs and plans that brainstorming and writing-plans save under
-    // docs/superagent/.
+    // docs/superagent/ (anchored to the project root, so no any-depth form:
+    // that would also match absolute paths outside the project).
     permission: {
       edit: {
         '*': 'deny',
         '.superagent/**': 'allow',
         '**/.superagent/**': 'allow',
         'docs/superagent/**': 'allow',
-        '**/docs/superagent/**': 'allow',
       },
     },
   },
