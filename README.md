@@ -443,30 +443,14 @@ fallback does the same job.
 
 ## How Superagent differs from Superpowers
 
-Superagent began as [Superpowers](https://github.com/obra/superpowers) and made
-two deliberate bets:
-
-- **Two hosts, both with subagents.** Upstream targets many coding agents.
-  Superagent targets OpenCode and Claude Code, the two whose plugin APIs can
-  carry the whole agent team: roles enforced by permissions, per-role model
-  routing, and dispatch hooks the job board can see. One shared core keeps
-  them in step, and each host's plugin behavior is checked against that host
-  rather than assumed. See
-  [docs/superagent.md](docs/superagent.md#how-the-opencode-2-plugin-api-is-used)
-  and [docs/claude-code.md](docs/claude-code.md#how-it-is-built).
-- **An agent-team layer upstream doesn't have.** That means the specialist
-  roster with per-role model routing, parallel waves in isolated worktrees,
-  the job board's ownership checks, the council, and permission-enforced
-  roles.
+Superagent began as [Superpowers](https://github.com/obra/superpowers) but with
+one distinct change - an **agent-team layer upstream doesn't have.** 
+That means the specialist roster with per-role model routing, parallel waves
+in isolated worktrees, the job board's ownership checks, the council, and
+permission-enforced roles.
 
 It's all opt-in. `{"preset": "solo"}` turns the team layer off and gives you
 the original single-agent workflow.
-
-Superagent also removed the brainstorming skill's telemetry beacon. The only
-outbound request left is an update check against GitHub, once per server
-start, and it sends nothing about you or your project. Turn it off with
-`{"updateCheck": {"enabled": false}}`; see
-[docs/superagent.md](docs/superagent.md#updates).
 
 ## Contributing
 
