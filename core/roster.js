@@ -41,9 +41,17 @@ export const ROSTER = [
     prompt: { kind: 'file', path: 'prompts/orchestrator.md' },
     // Keeps the edit tool visible but confined: the last matching rule is not
     // pattern "*", so the tool is not hidden, only scoped to the workspace the
-    // orchestrator legitimately writes (plans, specs, briefs).
+    // orchestrator legitimately writes: briefs and notes under .superagent/,
+    // and the specs and plans that brainstorming and writing-plans save under
+    // docs/superagent/.
     permission: {
-      edit: { '*': 'deny', '.superagent/**': 'allow', '**/.superagent/**': 'allow' },
+      edit: {
+        '*': 'deny',
+        '.superagent/**': 'allow',
+        '**/.superagent/**': 'allow',
+        'docs/superagent/**': 'allow',
+        '**/docs/superagent/**': 'allow',
+      },
     },
   },
   {

@@ -44,7 +44,7 @@ as-is rather than duplicated.
 Every specialist has `subagent` denied, which removes the tool from it entirely —
 so "you do not dispatch subagents" is structural rather than a request the
 prompt has to keep making. Reviewers and advisors also have `edit` denied. The
-orchestrator can only write under `.superagent/`.
+orchestrator can only write under `.superagent/` and `docs/superagent/` (specs and plans).
 
 ### Names
 
