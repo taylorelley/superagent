@@ -144,6 +144,9 @@ The roster's permission rules are the same rules OpenCode uses, and
   agent's role; an `ask` asks you.
 - The orchestrator may write only under `.superagent/` and `docs/superagent/`, as on OpenCode. Its
   shell and read access are unchanged.
+- A relative `allow` pattern for edits, such as `.superagent/**` or
+  `**/.superagent/**`, names a place inside the project, so it never allows a
+  write to a path outside it, even one that ends in `.superagent/`.
 - An `allow` rule never approves a call on your behalf: Claude Code's own
   permission settings still decide those. Installing Superagent never widens
   what runs without asking.

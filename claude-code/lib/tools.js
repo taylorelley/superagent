@@ -86,13 +86,29 @@ export const toolRequest = (tool, input, cwd) => {
 };
 
 /**
+ * The rules that may judge a request. A path outside the project has only its
+ * absolute form, and a relative allow pattern (`.superagent/**`, or its
+ * any-depth form) names a place inside the project, so it must not allow one:
+ * `**\/.superagent/**` would otherwise match `/elsewhere/.superagent/x`. Deny
+ * and ask rules still apply, so this only ever narrows.
+ */
+const rulesFor = (rules, request) => {
+  if (request.action !== 'edit' || !request.resources.length) return rules;
+  if (!request.resources.every(isAbsolutePath)) return rules;
+  return rules.filter(
+    (rule) =>
+      rule.effect !== 'allow' || rule.resource === '*' || isAbsolutePath(rule.resource ?? '*'),
+  );
+};
+
+/**
  * What the rules make of a call: `{ decision: 'deny' | 'ask', reason }`, or
  * null to leave the decision to Claude Code.
  */
 export const checkCall = (rules, tool, input, { cwd, agent } = {}) => {
   const request = toolRequest(tool, input, cwd);
   if (!request || !rules?.length) return null;
-  const effect = evaluate(rules, request.action, request.resources);
+  const effect = evaluate(rulesFor(rules, request), request.action, request.resources);
   if (effect !== 'deny' && effect !== 'ask') return null;
   const target = request.resources[0] ? ` ${request.resources[0]}` : '';
   const who = agent ? `the ${agent} agent` : 'this agent';

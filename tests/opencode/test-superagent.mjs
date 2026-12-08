@@ -238,6 +238,7 @@ test('the roster registers with correct modes, permissions and prompts', () => {
       ['.superagent/**', 'allow'],
       ['**/.superagent/**', 'allow'],
       ['docs/superagent/**', 'allow'],
+      ['**/docs/superagent/**', 'allow'],
     ],
   );
 });
