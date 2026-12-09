@@ -218,9 +218,11 @@ test('the orchestrator may write only its workspace, by either path form', () =>
   const decide = (file) => checkCall(rules, 'Write', { file_path: file, content: '' }, { cwd });
   assert.equal(decide('/work/project/src/app.js').decision, 'deny');
   assert.equal(decide('src/app.js').decision, 'deny');
+  assert.equal(decide('/elsewhere/.superagent/x.md').decision, 'deny');
+  assert.equal(decide('/elsewhere/docs/superagent/x.md').decision, 'deny');
   assert.equal(decide('/work/project/.superagent/plan.md'), null);
   assert.equal(decide('.superagent/briefs/t1.md'), null);
-  assert.equal(decide('/elsewhere/.superagent/x.md'), null);
+  assert.equal(decide('.worktrees/b/docs/superagent/plans/p.md'), null);
   assert.equal(checkCall(rules, 'Bash', { command: 'ls' }, { cwd }), null);
   assert.equal(checkCall(rules, 'mcp__x__y', {}, { cwd }), null);
 });
@@ -257,10 +259,33 @@ test('dot segments cannot dodge a path rule', () => {
   assert.deepEqual(pathCandidates('../x.js'), ['../x.js']);
 });
 
+test('a relative allow never reaches a path outside the project', () => {
+  const cwd = '/work/project';
+  const rules = mergeRules({
+    edit: { '*': 'deny', '.superagent/**': 'allow', '**/.superagent/**': 'allow' },
+  });
+  for (const file_path of ['/elsewhere/.superagent/x.md', '../other/.superagent/x.md']) {
+    assert.equal(checkCall(rules, 'Write', { file_path }, { cwd }).decision, 'deny', file_path);
+  }
+  for (const file_path of ['.worktrees/b/.superagent/x.md', '/work/project/.superagent/x.md']) {
+    assert.equal(checkCall(rules, 'Write', { file_path }, { cwd }), null, file_path);
+  }
+  const absolute = mergeRules({ edit: { '*': 'deny', '/tmp/**': 'allow' } });
+  assert.equal(checkCall(absolute, 'Write', { file_path: '/tmp/x' }, { cwd }), null);
+});
+
 test('tool calls map to rule actions and resources', () => {
   assert.deepEqual(pathCandidates('/w/p/src/a.js', '/w/p'), ['src/a.js', '/w/p/src/a.js']);
   assert.deepEqual(pathCandidates('./src/a.js', '/w/p'), ['src/a.js', '/w/p/src/a.js']);
   assert.deepEqual(pathCandidates('C:\\w\\p\\a.js', 'C:\\w\\p'), ['a.js', 'C:/w/p/a.js']);
+  assert.deepEqual(pathCandidates('c:/w/p/a.js', 'C:/w/p'), ['a.js', 'c:/w/p/a.js']);
+  assert.deepEqual(pathCandidates('c:/w/px/a.js', 'C:/w/p'), ['c:/w/px/a.js']);
+  assert.deepEqual(pathCandidates('c:/work/p/a.js', 'C:/Work/P'), ['a.js', 'c:/work/p/a.js']);
+  assert.deepEqual(pathCandidates('/.superagent/plan.md', '/'), [
+    '.superagent/plan.md',
+    '/.superagent/plan.md',
+  ]);
+  assert.deepEqual(pathCandidates('/W/P/a.js', '/w/p'), ['/W/P/a.js']);
   assert.deepEqual(toolRequest('Agent', { subagent_type: 'Explore' }), {
     action: 'subagent',
     resources: ['Explore'],

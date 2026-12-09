@@ -46,9 +46,14 @@ export const pathCandidates = (file, cwd) => {
   if (typeof file !== 'string' || !file) return [];
   const input = slash(file);
   const root = cwd ? collapse(slash(cwd)).replace(/\/+$/, '') : '';
-  if (!root && !isAbsolutePath(input)) return [collapse(input)];
+  if (!cwd && !isAbsolutePath(input)) return [collapse(input)];
   const abs = collapse(isAbsolutePath(input) ? input : `${root}/${input}`);
-  if (root && abs.startsWith(`${root}/`)) return [abs.slice(root.length + 1), abs];
+  // The project's prefix ends in a separator, so a sibling such as /w/px is
+  // not inside /w/p, and a root of `/` keeps its own. Windows paths are
+  // case-insensitive: c:/work/p is inside C:/Work/P.
+  const prefix = `${root}/`;
+  const fold = (p) => (/^[A-Za-z]:\//.test(prefix) ? p.toLowerCase() : p);
+  if (cwd && fold(abs).startsWith(fold(prefix))) return [abs.slice(prefix.length), abs];
   return [abs];
 };
 
@@ -86,13 +91,29 @@ export const toolRequest = (tool, input, cwd) => {
 };
 
 /**
+ * The rules that may judge a request. A path outside the project has only its
+ * absolute form, and a relative allow pattern (`.superagent/**`, or its
+ * any-depth form) names a place inside the project, so it must not allow one:
+ * `**\/.superagent/**` would otherwise match `/elsewhere/.superagent/x`. Deny
+ * and ask rules still apply, so this only ever narrows.
+ */
+const rulesFor = (rules, request) => {
+  if (request.action !== 'edit' || !request.resources.length) return rules;
+  if (!request.resources.every(isAbsolutePath)) return rules;
+  return rules.filter(
+    (rule) =>
+      rule.effect !== 'allow' || rule.resource === '*' || isAbsolutePath(rule.resource ?? '*'),
+  );
+};
+
+/**
  * What the rules make of a call: `{ decision: 'deny' | 'ask', reason }`, or
  * null to leave the decision to Claude Code.
  */
 export const checkCall = (rules, tool, input, { cwd, agent } = {}) => {
   const request = toolRequest(tool, input, cwd);
   if (!request || !rules?.length) return null;
-  const effect = evaluate(rules, request.action, request.resources);
+  const effect = evaluate(rulesFor(rules, request), request.action, request.resources);
   if (effect !== 'deny' && effect !== 'ask') return null;
   const target = request.resources[0] ? ` ${request.resources[0]}` : '';
   const who = agent ? `the ${agent} agent` : 'this agent';

@@ -142,8 +142,11 @@ The roster's permission rules are the same rules OpenCode uses, and
 - Anything finer — a path-scoped edit, a command pattern, an `ask` — is
   enforced on each call. A denied call is refused with a reason naming the
   agent's role; an `ask` asks you.
-- The orchestrator may write only under `.superagent/`, as on OpenCode. Its
+- The orchestrator may write only under `.superagent/` and `docs/superagent/`, as on OpenCode. Its
   shell and read access are unchanged.
+- A relative `allow` pattern for edits, such as `.superagent/**` or
+  `**/.superagent/**`, names a place inside the project, so it never allows a
+  write to a path outside it, even one that ends in `.superagent/`.
 - An `allow` rule never approves a call on your behalf: Claude Code's own
   permission settings still decide those. Installing Superagent never widens
   what runs without asking.
@@ -326,7 +329,7 @@ debug log (`claude --debug`).
   and the pane on the terminal and Desktop surfaces.
 - Live, with `claude -p --plugin-dir`: the model sees the routing table, the
   orchestrator role and the bootstrap, and lists all nine `superagent:*`
-  agent types; the orchestrator's `Write` outside `.superagent/` is refused
+  agent types; the orchestrator's `Write` outside `.superagent/` and `docs/superagent/` is refused
   with Superagent's reason; a `superagent:oracle` dispatch runs and answers.
 - Live, in the interactive TUI (tmux): the pane opens beside the transcript; a
   background `superagent:oracle` dispatch appears with a turning spinner, a

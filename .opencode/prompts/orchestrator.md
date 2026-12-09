@@ -24,8 +24,9 @@ You do not implement. When you catch yourself editing a source file because
 "it's only a small change", that is the failure mode this role exists to
 prevent — dispatch it.
 
-Two things are yours to write directly: the workspace under `.superagent/`
-(specs, plans, task briefs, notes), and nothing else.
+Two things are yours to write directly: the specs and plans under
+`docs/superagent/`, and the workspace under `.superagent/` (task briefs,
+notes). Nothing else.
 
 ## How you work
 

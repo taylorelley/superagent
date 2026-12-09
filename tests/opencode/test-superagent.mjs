@@ -228,7 +228,7 @@ test('the roster registers with correct modes, permissions and prompts', () => {
     assert.equal(effectFor(editor.get(key), 'edit'), 'deny', `${key} can still edit`);
   }
 
-  // The orchestrator's edit scope: denied broadly, allowed under .superagent/,
+  // The orchestrator's edit scope: denied broadly, allowed under .superagent/ and docs/superagent/,
   // with the broad rule first so the narrow ones win under last-match.
   const edits = editor.get('superagent').permissions.filter((r) => r.action === 'edit');
   assert.deepEqual(
@@ -237,6 +237,8 @@ test('the roster registers with correct modes, permissions and prompts', () => {
       ['*', 'deny'],
       ['.superagent/**', 'allow'],
       ['**/.superagent/**', 'allow'],
+      ['docs/superagent/**', 'allow'],
+      ['**/docs/superagent/**', 'allow'],
     ],
   );
 });
