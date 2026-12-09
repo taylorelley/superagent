@@ -46,11 +46,14 @@ export const pathCandidates = (file, cwd) => {
   if (typeof file !== 'string' || !file) return [];
   const input = slash(file);
   const root = cwd ? collapse(slash(cwd)).replace(/\/+$/, '') : '';
-  if (!root && !isAbsolutePath(input)) return [collapse(input)];
+  if (!cwd && !isAbsolutePath(input)) return [collapse(input)];
   const abs = collapse(isAbsolutePath(input) ? input : `${root}/${input}`);
-  // Drive letters are case-insensitive: c:/w/p is inside C:/w/p.
-  const drive = (p) => p.replace(/^[A-Za-z]:/, (d) => d.toUpperCase());
-  if (root && drive(abs).startsWith(`${drive(root)}/`)) return [abs.slice(root.length + 1), abs];
+  // The project's prefix ends in a separator, so a sibling such as /w/px is
+  // not inside /w/p, and a root of `/` keeps its own. Windows paths are
+  // case-insensitive: c:/work/p is inside C:/Work/P.
+  const prefix = `${root}/`;
+  const fold = (p) => (/^[A-Za-z]:\//.test(prefix) ? p.toLowerCase() : p);
+  if (cwd && fold(abs).startsWith(fold(prefix))) return [abs.slice(prefix.length), abs];
   return [abs];
 };
 
