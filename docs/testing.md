@@ -15,6 +15,7 @@ Live in `tests/`. Currently:
 - `tests/shell-lint/` — bash tests for `scripts/lint-shell.sh`.
 - `tests/version-bump/` — bash tests for `scripts/bump-version.sh`.
 - `tests/release/` — bash tests for `scripts/next-version.sh`, which picks the next release version.
+- `swarm-pack/` has no tests here: superswarm's suite tests it against a superagent checkout. CI clones superswarm and runs `SUPERAGENT_DIR="$PWD" bash ../superswarm/tests/swarm/run-tests.sh`; see `docs/swarm-pack.md`.
 
 Run plugin tests via the relevant directory's `run-*.sh`, the individual
 `test-*.sh`, or `npm test` where the directory has a `package.json`.

@@ -57,6 +57,33 @@ jobs:
           npm --prefix tests/brainstorm-server install
           npm --prefix tests/brainstorm-server test
 
+  swarm-pack:
+    name: Swarm pack (superswarm's suite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # superswarm needs Node >= 22.13 (node:sqlite).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+
+      # swarm-pack/ is tested by superswarm, against this checkout. Its main
+      # branch is the contract the pack must keep (docs/swarm-pack.md).
+      # TODO: drop `ref` once superswarm's Phase B (which loads the pack
+      # from superagent) is merged to its main.
+      - name: Check out superswarm
+        uses: actions/checkout@v4
+        with:
+          repository: taylorelley/superswarm
+          ref: claude/standalone-phase-b-1797142856
+          path: superswarm
+
+      - name: Superswarm tests with this swarm pack
+        env:
+          SUPERAGENT_DIR: ${{ github.workspace }}
+        run: bash superswarm/tests/swarm/run-tests.sh
+
   lint:
     name: Code quality (shellcheck, JS syntax)
     runs-on: ubuntu-latest
