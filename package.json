@@ -22,6 +22,9 @@
     },
     "./tui": {
       "import": "./.opencode/tui/superagent-tui.js"
+    },
+    "./swarm-pack": {
+      "import": "./swarm-pack/index.js"
     }
   },
   "keywords": [

@@ -134,6 +134,8 @@ before dispatch and treats an overlap as a plan defect.
   and return types. A task's implementer sees only their own task; this
   block is how they learn the names and types neighboring tasks use.]
 
+**Verify:** `pytest tests/path/test.py -q`
+
 - [ ] **Step 1: Write the failing test**
 
 ```python
@@ -189,15 +191,97 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 
+The `**Verify:**` line is optional: one command that must pass once the
+task is done. A swarm run (superswarm's `superswarm:swarm-execution`) runs
+it on the task's commits and again on the merged tree; other executors may
+ignore it.
+Give it when the task has a fast, specific check.
+
+## Run Plans: the Epic Layer (swarm only)
+
+Write a run plan only when superswarm is installed (the `superswarm`
+command is on PATH, or the `superswarm:swarm-execution` skill is available)
+and your human partner agrees to run this work on the swarm. Without both,
+write flat task plans, however long: split very large work into several
+flat plans rather than one run plan.
+
+When those hold and the work spans several independent areas (roughly:
+more than ~15 tasks, or parts that different people would own), write a
+**run plan** instead of one long task plan. A run plan names **epics**, not tasks; superswarm runs
+each epic on its own branch, plans it (or uses the task plan you name),
+reviews it as a whole, and finishes the run as one stacked PR per epic.
+Only superswarm (`superswarm:swarm-execution`) reads run plans; every other
+executor needs a flat plan.
+
+````markdown
+# [Feature] Run Plan
+
+**Goal:** [one sentence]
+
+## Contracts
+
+### Contract: `src/contracts/invoice.js`
+
+```js
+// The shared types and signatures every epic builds against.
+export const INVOICE_FIELDS = ['id', 'amount', 'due'];
+```
+
+## Epics
+
+### Epic core: Invoice model
+
+**Depends on:** —
+**Writes:** `src/core/**`, `tests/core/**`
+**Verify:** `npm test -- core`
+
+What this epic delivers, in a paragraph: the lead plans its tasks from this.
+
+### Epic api: Invoice API
+
+**Depends on:** core
+**Writes:** `src/api/**`, `tests/api/**`
+**Plan:** `docs/superagent/plans/2026-12-09-invoice-api.md`
+
+Expose the model over HTTP.
+````
+
+Rules (superswarm rejects a run plan that breaks them):
+
+- **Slugs** are lowercase letters, digits and dashes. `Depends on` lists slugs
+  or `—`. No cycles.
+- **Writes** are the only paths the epic's tasks may change. Two epics that
+  can run at the same time (neither depends on the other) must not share
+  paths.
+- **Contracts** are whole files, given in full in the code block under their
+  heading. They are committed before any epic starts and no task may change
+  them; only the run's architect can, when a lead asks. No epic's `Writes`
+  may cover a contract.
+- **Plan** is optional: a flat task plan for that epic, in this skill's
+  format, whose `Files:` stay inside the epic's `Writes`, and which must be
+  inside the repository. It is checked mechanically when the run starts, not
+  reviewed by `plan-reviewer`. Without it the epic's lead writes one when the
+  epic starts, and only that lead-written plan is reviewed by `plan-reviewer`.
+- **Verify** is optional: a check every tree merged into the epic must pass.
+
+Your human partner approves the run plan once. Epic task plans the leads write are reviewed
+by `plan-reviewer`, not by your human partner.
+
 ## Execution Handoff
 
-After saving the plan, offer execution choice:
+After saving a **run plan**, there is one option: say it runs on the swarm
+and use superswarm:swarm-execution (the two other executors cannot read it).
 
-**"Plan complete and saved to `docs/superagent/plans/<filename>.md`. Two execution options:**
+After saving a **flat plan**, offer execution choice. Include option 3 only
+when superswarm is installed:
+
+**"Plan complete and saved to `docs/superagent/plans/<filename>.md`. Execution options:**
 
 **1. Subagent-Driven (recommended)** - I dispatch a fresh subagent per task, review between tasks, fast iteration
 
 **2. Inline Execution** - Execute tasks in this session using executing-plans, batch execution with checkpoints
+
+**3. Swarm (needs superswarm)** - superswarm runs the plan in the background on parallel workers, reviews and merges each task, and survives restarts; the result is a `swarm/<run>` branch
 
 **Which approach?"**
 
@@ -208,3 +292,8 @@ After saving the plan, offer execution choice:
 **If Inline Execution chosen:**
 - **REQUIRED SUB-SKILL:** Use superagent:executing-plans
 - Batch execution with checkpoints for review
+
+**If Swarm chosen:**
+- **REQUIRED SUB-SKILL:** Use superswarm:swarm-execution
+- Offer it only when superswarm is installed (`superswarm` is on PATH or the
+  `superswarm:swarm-execution` skill is available); it is a separate install

@@ -25,6 +25,7 @@ was removed on purpose. Do not add it back, and do not open PRs against
 - `claude-code/` — the Claude Code hooks module (`superagent.js`) and its pure translations (`lib/`)
 - `docs/superagent.md` — the agent-team layer: roster, per-slot model routing, job board, council
 - `docs/claude-code.md` — how the team lands in Claude Code, and where the hosts differ
+- `swarm-pack/`: the workflow pack superswarm (a separate install) loads to run superagent plans on a swarm; see `docs/swarm-pack.md`
 - `tests/` — plugin and script tests; see `docs/testing.md`
 
 ## Scope
@@ -41,6 +42,11 @@ was removed on purpose. Do not add it back, and do not open PRs against
   shell out to a tool the user may already have (a forge CLI, `gh-stack`) only
   if it detects the tool at runtime and works fully without it, as
   `finishing-a-development-branch` and `using-stacked-prs` do.
+- **The swarm pack stays apart.** Nothing outside `swarm-pack/` imports it,
+  and it imports nothing outside itself: it gets superswarm's engine only
+  through `swarm-pack/engine.js`. Its roster keys, report lines and plan
+  formats are a contract with superswarm (`docs/swarm-pack.md`): change them
+  together, and run superswarm's suite against your checkout.
 - **General-purpose.** Skills and configuration for a specific project, team,
   domain, or third-party service belong in a separate plugin.
 
