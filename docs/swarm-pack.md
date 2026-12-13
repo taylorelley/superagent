@@ -21,9 +21,12 @@ order, at:
 1. `packs.superagent` in `superswarm.json`: a path to `swarm-pack/index.js`
    (or to a superagent checkout).
 2. The `SUPERSWARM_SUPERAGENT_PACK` environment variable: the same.
-3. Superagent installed as an OpenCode plugin.
-4. A superagent checkout in superswarm's own `.superagent/` directory (how
-   superswarm's tests find it).
+3. Superagent installed for OpenCode: `node_modules/superagent` in
+   OpenCode's config directory (`$OPENCODE_CONFIG_DIR`, default
+   `~/.config/opencode`), then in OpenCode's plugin cache
+   (`~/.cache/opencode`).
+4. A superagent checkout in superswarm's own `.deps/superagent/` directory
+   (how superswarm's tests find it).
 
 `superswarm doctor` reports where it looked and which pack version it found.
 
@@ -87,6 +90,11 @@ The pack's tests live in superswarm, which runs them against a superagent
 checkout. CI here clones superswarm and runs its suite with this checkout:
 
 ```bash
-git clone https://github.com/taylorelley/superswarm ../superswarm
+git clone --branch claude/standalone-phase-b-1797142856 \
+  https://github.com/taylorelley/superswarm ../superswarm
 SUPERAGENT_DIR="$PWD" bash ../superswarm/tests/swarm/run-tests.sh
 ```
+
+Use superswarm's `main` (drop `--branch`) once its standalone work
+(taylorelley/superswarm#6) is merged; until then `main` still carries its
+own copy of the pack and does not test this one. CI pins the same branch.

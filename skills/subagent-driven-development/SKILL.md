@@ -56,21 +56,23 @@ digraph when_to_use {
 - Review after each task (spec compliance + code quality), broad review at the end
 - Faster iteration (no human-in-loop between tasks)
 
-**vs. a swarm (superswarm, a separate install):**
-Check whether superswarm is installed: the `superswarm` command is on PATH,
-or the `superswarm:swarm-execution` skill is available. If it is not, skip
-this; never suggest installing it mid-task. If it is, and the plan is long
-(roughly more than ~15 tasks), is a run plan with epics, or should keep going
-after this session ends, offer the swarm once before you start:
+**Run plans first.** A plan with an `## Epics` section is a run plan, and
+only superswarm (a separate install) can run it. Never run one task by task
+here. If superswarm is installed (the `superswarm` command is on PATH, or
+the `superswarm:swarm-execution` skill is available), use
+`superswarm:swarm-execution`. If it is not installed, or your human partner
+does not want the swarm, ask them for flat task plans (one per epic, from
+`superagent:writing-plans`) and stop until you have them.
 
-- Superswarm runs the same plan in the background on parallel workers, with
-  this repository's roles, reviews each task and merges it, and survives
-  restarts. The result is a `swarm/<run>` branch, or one stacked PR per epic.
-- A run plan (`## Epics`) can only run on the swarm. If superswarm is not
-  installed, ask your human partner to split it into flat plans.
-
-If your human partner picks the swarm, use `superswarm:swarm-execution` and
-stop here. Otherwise carry on below.
+**vs. a swarm, for a flat plan:**
+If superswarm is not installed, skip this; never suggest installing it
+mid-task. If it is, and the plan is long (roughly more than ~15 tasks) or
+should keep going after this session ends, offer the swarm once before you
+start: superswarm runs the same plan in the background on parallel workers,
+with this repository's roles, reviews each task and merges it, and survives
+restarts. The result is a `swarm/<run>` branch. If your human partner picks
+the swarm, use `superswarm:swarm-execution` and stop here. Otherwise carry
+on below.
 
 ## The Process
 
