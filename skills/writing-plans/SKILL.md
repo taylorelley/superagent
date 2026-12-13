@@ -199,9 +199,15 @@ Give it when the task has a fast, specific check.
 
 ## Run Plans: the Epic Layer (swarm only)
 
-When the work spans several independent areas (roughly: more than ~15 tasks,
-or parts that different people would own), write a **run plan** instead of
-one long task plan. A run plan names **epics**, not tasks; superswarm runs
+Write a run plan only when superswarm is installed (the `superswarm`
+command is on PATH, or the `superswarm:swarm-execution` skill is available)
+and your human partner agrees to run this work on the swarm. Without both,
+write flat task plans, however long: split very large work into several
+flat plans rather than one run plan.
+
+When those hold and the work spans several independent areas (roughly:
+more than ~15 tasks, or parts that different people would own), write a
+**run plan** instead of one long task plan. A run plan names **epics**, not tasks; superswarm runs
 each epic on its own branch, plans it (or uses the task plan you name),
 reviews it as a whole, and finishes the run as one stacked PR per epic.
 Only superswarm (`superswarm:swarm-execution`) reads run plans; every other
@@ -263,7 +269,11 @@ by `plan-reviewer`, not by your human partner.
 
 ## Execution Handoff
 
-After saving the plan, offer execution choice:
+After saving a **run plan**, there is one option: say it runs on the swarm
+and use superswarm:swarm-execution (the two other executors cannot read it).
+
+After saving a **flat plan**, offer execution choice. Include option 3 only
+when superswarm is installed:
 
 **"Plan complete and saved to `docs/superagent/plans/<filename>.md`. Execution options:**
 
@@ -271,7 +281,7 @@ After saving the plan, offer execution choice:
 
 **2. Inline Execution** - Execute tasks in this session using executing-plans, batch execution with checkpoints
 
-**3. Swarm (needs superswarm)** - superswarm runs the plan in the background on parallel workers, reviews and merges each task, and survives restarts; the result is a `swarm/<run>` branch (a run plan is swarm-only and finishes as one stacked PR per epic)
+**3. Swarm (needs superswarm)** - superswarm runs the plan in the background on parallel workers, reviews and merges each task, and survives restarts; the result is a `swarm/<run>` branch
 
 **Which approach?"**
 
