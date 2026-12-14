@@ -69,14 +69,12 @@ jobs:
           node-version: "22.13"
 
       # swarm-pack/ is tested by superswarm, against this checkout. Its main
-      # branch is the contract the pack must keep (docs/swarm-pack.md).
-      # TODO: drop `ref` once superswarm's Phase B (which loads the pack
-      # from superagent) is merged to its main.
+      # branch is the contract the pack must keep (docs/swarm-pack.md), and
+      # loads the pack from SUPERAGENT_DIR below.
       - name: Check out superswarm
         uses: actions/checkout@v4
         with:
           repository: taylorelley/superswarm
-          ref: claude/standalone-phase-b-1797142856
           path: superswarm
 
       - name: Superswarm tests with this swarm pack

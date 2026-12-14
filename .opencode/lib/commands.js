@@ -119,12 +119,12 @@ const presetReport = (settings, args, configDir, onPersist) => {
 /**
  * Report or act on the update check's cached result.
  *
- * `/update` reads what the last background check found — it never triggers a
- * fetch of its own, so the command is instant. `/update install` shells out
+ * `/superagent-update` reads what the last background check found — it never triggers a
+ * fetch of its own, so the command is instant. `/superagent-update install` shells out
  * (`update-install.js`) and is honest that the change is not live until the
  * OpenCode service restarts: plugin code is imported once when it loads.
  */
-/** `/update install`: runs the installer, so it is the one asynchronous expansion. */
+/** `/superagent-update install`: runs the installer, so it is the one asynchronous expansion. */
 const installReport = async (configDir, projectDir) => {
   const result = await performUpdate({ configDir, projectDir });
   return [
@@ -157,7 +157,7 @@ const updateReport = (args, configDir, projectDir) => {
     `Latest known version: ${cache.latestVersion ?? 'unknown'}`,
     `Last checked: ${cache.checkedAt ? new Date(cache.checkedAt).toISOString() : 'never'}`,
     cache.updateAvailable
-      ? 'An update is available. Run `/update install` to install it.'
+      ? 'An update is available. Run `/superagent-update install` to install it.'
       : 'You are on the latest known version.',
     '',
     'Tell your human partner this and stop. Do not take any other action.',
@@ -167,7 +167,7 @@ const updateReport = (args, configDir, projectDir) => {
 /**
  * Rewrite a command into its real instruction.
  *
- * Returns the replacement text, or null to leave the command alone. `/update
+ * Returns the replacement text, or null to leave the command alone. `/superagent-update
  * install` returns a promise of the text, since it runs the installer; callers
  * `await` the result either way.
  */
@@ -193,7 +193,7 @@ export const expandCommand = (
     ].join('\n');
   }
 
-  if (command === 'update') {
+  if (command === 'superagent-update') {
     return updateReport(args ?? '', configDir, projectDir);
   }
 

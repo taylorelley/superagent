@@ -376,7 +376,7 @@ Code. The keys are the same. Comments and trailing commas are allowed.
 | `/board` | Show the job board for this session |
 | `/council <question>` | Ask several models and synthesize the answers |
 | `/preset [name] [--persist]` | Show or switch the preset |
-| `/update [install]` | Check for, or install, a Superagent update |
+| `/superagent-update [install]` | Check for, or install, a Superagent update |
 | `/superagent` | Show or hide the panel (Claude Code) |
 
 The full schema, per-agent permission overrides, troubleshooting, and notes
@@ -474,7 +474,7 @@ opencode plugin update github:taylorelley/superagent
 opencode service restart
 ```
 
-On either, `/update install` from inside a session does the same. See
+On either, `/superagent-update install` from inside a session does the same. See
 [.opencode/INSTALL.md](.opencode/INSTALL.md#updating) and
 [docs/claude-code.md](docs/claude-code.md#commands).
 

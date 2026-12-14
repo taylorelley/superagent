@@ -13,7 +13,12 @@ export const COMMANDS = {
   board: {
     description: 'Show the Superagent job board for this session',
   },
-  update: {
+  // Not plain `update`: OpenCode's TUI already owns slash `/update`
+  // (`opencode.update`, "Update OpenCode"). A plugin `update` command would
+  // claim the same name in the TUI picker — the server-side command list
+  // this plugin can see does not include TUI builtins, so the collision
+  // filter below cannot catch it. The namespaced name stays on both hosts.
+  'superagent-update': {
     description: 'Check for, or install, a Superagent update',
   },
 };
@@ -30,7 +35,7 @@ const COMMAND_ENABLED = {
   council: (settings) => settings?.council?.enabled !== false,
   board: (settings) => settings?.board?.enabled !== false,
   preset: () => true,
-  update: () => true,
+  'superagent-update': () => true,
 };
 
 /**

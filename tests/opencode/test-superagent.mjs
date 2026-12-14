@@ -691,6 +691,8 @@ test('commands register without clobbering existing ones', () => {
   assert.ok(!names.includes('preset'), "the user's command would be shadowed");
   // /board is on by default; /council is not, so it is gated out here.
   assert.ok(names.includes('board'), 'other enabled commands should still register');
+  assert.ok(names.includes('superagent-update'), 'update command must not claim host /update');
+  assert.ok(!names.includes('update'), 'host OpenCode owns /update; never register it');
   assert.ok(!names.includes('council'));
   assert.deepEqual(conflicts, [{ kind: 'command', name: 'preset' }]);
   assert.equal(Object.keys(COMMANDS).length, 4);
@@ -779,19 +781,22 @@ test('/board reports an empty board rather than nothing', () => {
   assert.match(text, /job board is empty/);
 });
 
-// `/update install` is deliberately not exercised through expandCommand here:
+// `/superagent-update install` is deliberately not exercised through expandCommand here:
 // it shells out for real via `packageRoot` (this checkout's own `.git`), and
 // that logic is already fully covered against an injected exec in
 // test-update-install.mjs. Only the read-only "check" branch is tested here.
 
-test('/update reports no check yet before one has run', () => {
+test('/superagent-update reports no check yet before one has run', () => {
   withTempDir((dir) => {
-    const text = expandCommand('update', '', { settings: loadConfig({ env: {} }), configDir: dir });
+    const text = expandCommand('superagent-update', '', {
+      settings: loadConfig({ env: {} }),
+      configDir: dir,
+    });
     assert.match(text, /No update check has completed yet/);
   });
 });
 
-test('/update reports the cached check result', () => {
+test('/superagent-update reports the cached check result', () => {
   withTempDir((dir) => {
     writeCache(cachePath(dir), {
       checkedAt: Date.now(),
@@ -799,10 +804,14 @@ test('/update reports the cached check result', () => {
       latestVersion: '0.2.0',
       updateAvailable: true,
     });
-    const text = expandCommand('update', '', { settings: loadConfig({ env: {} }), configDir: dir });
+    const text = expandCommand('superagent-update', '', {
+      settings: loadConfig({ env: {} }),
+      configDir: dir,
+    });
     assert.match(text, /Installed version: 0\.1\.0/);
     assert.match(text, /Latest known version: 0\.2\.0/);
     assert.match(text, /update is available/);
+    assert.match(text, /\/superagent-update install/);
   });
 });
 
