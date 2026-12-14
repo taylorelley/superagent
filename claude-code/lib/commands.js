@@ -80,7 +80,7 @@ export const presetSavedText = (name, { saved, applied, stateFile }) => {
 export const boardText = (rendered) =>
   rendered ?? 'Nothing has been dispatched in this session yet, so the job board is empty.';
 
-/** `/update` without arguments: what the last background check found. */
+/** `/superagent-update` without arguments: what the last background check found. */
 export const updateText = (cache) => {
   if (!cache) return 'No update check has completed yet.';
   return [
@@ -88,13 +88,13 @@ export const updateText = (cache) => {
     `Latest known version: ${cache.latestVersion ?? 'unknown'}`,
     `Last checked: ${cache.checkedAt ? new Date(cache.checkedAt).toISOString() : 'never'}`,
     cache.updateAvailable
-      ? 'An update is available. Run /update install to install it.'
+      ? 'An update is available. Run /superagent-update install to install it.'
       : 'You are on the latest known version.',
   ].join('\n');
 };
 
 /**
- * How `/update install` updates this copy, in order of preference: a git
+ * How `/superagent-update install` updates this copy, in order of preference: a git
  * checkout (a `--plugin-dir` clone) is pulled in place; an installed plugin is
  * updated by Claude Code's own `claude plugin update`. Returns the argv to
  * run, and the manual command to report when it cannot be run.
@@ -112,7 +112,7 @@ export const updatePlan = ({ isGitCheckout, root, pluginId }) =>
         manual: `claude plugin update ${pluginId}`,
       };
 
-/** The answer once `/update install` ran. */
+/** The answer once `/superagent-update install` ran. */
 export const installText = (plan, { ok, output }) =>
   [
     ok

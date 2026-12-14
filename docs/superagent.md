@@ -448,14 +448,18 @@ month. Every merge to `main` that passes CI is released automatically by
 When a newer version is found:
 
 - The sidebar panel (`## The sidebar panel` above) gains a line —
-  `⬆ vX.Y.Z available — run /update install` — directly above its footer.
+  `⬆ vX.Y.Z available — run /superagent-update install` — directly above its footer.
 - The TUI shows one toast (`context.ui.toast.show`) per TUI process. The V2
   server plugin context has no toast API, so the toast comes from the panel,
   which reads the same snapshot.
 
-`/update` reports the installed version, the latest known version, and when it
+The command is `/superagent-update`, not `/update`: OpenCode's TUI owns
+`/update` for updating OpenCode itself, and that builtin is not visible in
+the server command list the plugin filters collisions against, so a plugin
+`/update` would silently claim the same name. `/superagent-update` reports
+the installed version, the latest known version, and when it
 was last checked, reading only the cache — it never blocks on a fetch of its
-own. `/update install` shells out, in order of preference, to:
+own. `/superagent-update install` shells out, in order of preference, to:
 
 1. `git pull --ff-only`, when the installed package is a git checkout;
 2. `opencode plugin update <target>`, when Superagent is a package target in
@@ -577,7 +581,7 @@ every request body — so what the model receives is checked byte for byte.
   including a failed call (recorded as `error`). A background dispatch stayed
   `running` until its child's `session.execution.succeeded` event settled it.
   The job board appears in the parent session's follow-up requests.
-- **Commands work.** `/preset`, `/board` and `/update` are listed by
+- **Commands work.** `/preset`, `/board` and `/superagent-update` are listed by
   `command.list` (`/council` only with the council preset), and
   `session.command` runs them: the expansion arrives as the next user prompt.
   `/preset solo --persist` removed the roster and `/board` from that location

@@ -12,7 +12,7 @@
  * | bootstrap + routing table | session `context` hook | `prompt.context` |
  * | job board | `context` hook | `prompt.submit` context |
  * | dispatch tracking, ownership | `subagent` `execute.before/after` | `agent.spawn` (rewrites the prompt), `turn.start`/`turn.complete` |
- * | `/board` `/preset` `/update` `/council` | command transform | `$.command.register` + `command.run` |
+ * | `/board` `/preset` `/superagent-update` `/council` | command transform | `$.command.register` + `command.run` |
  * | sidebar panel | TUI `sidebar.content` slot | a pane (`ui.render` for `Pane`) |
  * | update check | `fetch` + cache file | `$.http.fetch` + `$.store` |
  *
@@ -309,7 +309,7 @@ async function registerCommands($) {
         description,
         ...(name === 'council' ? { argumentHint: '<question>' } : {}),
         ...(name === 'preset' ? { argumentHint: '[name] [--persist]' } : {}),
-        ...(name === 'update' ? { argumentHint: '[install]' } : {}),
+        ...(name === 'superagent-update' ? { argumentHint: '[install]' } : {}),
         ...(name === 'board' || name === PANEL_COMMAND ? { immediate: true } : {}),
       });
       state.commands.add(name);
@@ -406,7 +406,7 @@ async function checkForUpdate($) {
     }
   }
   if (state.update?.updateAvailable) {
-    $.ui.toast(`Superagent v${state.update.latestVersion} is available — run /update install`);
+    $.ui.toast(`Superagent v${state.update.latestVersion} is available — run /superagent-update install`);
     $.ui.invalidate('ui.render');
   }
 }
@@ -748,9 +748,10 @@ export function register(on) {
     return { text: presetSavedText(name, { saved, applied, stateFile: state.files.state }) };
   }).catch(passThrough);
 
-  on('command.run', { command: 'update' }, async ($, e, next) => {
-    if (!state.commands.has('update')) return next(e);
-    if (!state.offeredCommands?.has('update')) return { text: offText('update') };
+  on('command.run', { command: 'superagent-update' }, async ($, e, next) => {
+    if (!state.commands.has('superagent-update')) return next(e);
+    if (!state.offeredCommands?.has('superagent-update'))
+      return { text: offText('superagent-update') };
     const [action] = String(e.args ?? '')
       .trim()
       .split(/\s+/);

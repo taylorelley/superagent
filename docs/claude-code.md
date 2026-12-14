@@ -46,7 +46,7 @@ Superagent pane opens beside the transcript.
 | Job board | the session `context` hook | attached to each prompt the main thread receives (`prompt.submit`) |
 | Dispatch tracking + ownership check | `subagent` tool hooks | `agent.spawn` (records the dispatch, prepends the conflict notice), `turn.complete` (settles it with the subagent's answer) |
 | Council | councillor agents | councillor agent types, sealed the same way |
-| `/preset` `/board` `/update` `/council` | plugin commands | plugin commands (`$.command.register`) |
+| `/preset` `/board` `/superagent-update` `/council` | plugin commands | plugin commands (`$.command.register`) |
 | Sidebar panel | TUI `sidebar.content` slot | a pane beside the transcript, toggled with `/superagent` |
 | Update check | GitHub, cached to a file | GitHub, cached in the plugin store |
 
@@ -186,12 +186,12 @@ new one supersedes the last.
 |---|---|
 | `/preset [name] [--persist]` | Show, list, or save and apply a preset |
 | `/board` | Print the job board |
-| `/update [install]` | Show the update check's result, or install the update |
+| `/superagent-update [install]` | Show the update check's result, or install the update |
 | `/council <question>` | Convene the council (with the `council` preset) |
 | `/superagent` | Show or hide the Superagent pane |
 
 A command whose name you already use is left alone, and Superagent's is not
-registered — yours wins, as on OpenCode. `/board`, `/preset` and `/update`
+registered — yours wins, as on OpenCode. `/board`, `/preset` and `/superagent-update`
 answer in the plugin, so they cost no model turn. `/council` submits its
 instruction to the model as the next prompt.
 
@@ -202,7 +202,7 @@ orchestrator role, its write guard and its model, and the bootstrap in its
 context; new sessions get the new preset in full. A command the new preset
 switches off is hidden, and says so if typed.
 
-`/update install` pulls a git checkout in place (a `--plugin-dir` clone), or
+`/superagent-update install` pulls a git checkout in place (a `--plugin-dir` clone), or
 runs `claude plugin update superagent` for an installed plugin. Either way it
 takes effect after `/reload-plugins` or in a new session.
 

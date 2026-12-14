@@ -351,7 +351,7 @@ test('/preset parses like OpenCode’s', () => {
   assert.deepEqual(presetCommand(s, 'solo --persist'), { persist: 'solo' });
 });
 
-test('/update install pulls a checkout, otherwise asks Claude Code', () => {
+test('/superagent-update install pulls a checkout, otherwise asks Claude Code', () => {
   assert.deepEqual(updatePlan({ isGitCheckout: true, root: '/p', pluginId: 'superagent' }).argv, [
     'git',
     '-C',

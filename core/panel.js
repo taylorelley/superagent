@@ -428,7 +428,7 @@ export const renderPanel = (model, h) => {
   if (updateAvailable) {
     out.push(
       h.text({ fg: theme.accent, marginTop: 1 }, [
-        `⬆ v${latestVersion ?? '?'} available — run /update install`,
+        `⬆ v${latestVersion ?? '?'} available — run /superagent-update install`,
       ]),
     );
   }

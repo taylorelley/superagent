@@ -16,7 +16,7 @@ The guide to installing, using, and troubleshooting Superagent on
 ### Before you install: check for name conflicts
 
 Superagent registers a roster of agents and a few slash commands
-(`/council`, `/preset`, `/board`, `/update`) through OpenCode's plugin API. It
+(`/council`, `/preset`, `/board`, `/superagent-update`) through OpenCode's plugin API. It
 never edits your `opencode.json`, and at runtime it never
 overwrites a name you already have — a collision is skipped with a warning
 and your definition wins (see
@@ -158,8 +158,8 @@ unpinned git plugins for updates when its server starts, but never changes the
 installed copy on its own.
 
 Superagent also checks GitHub for a newer version once per server start and
-notes it in the sidebar panel (and a TUI toast) when one exists. `/update`
-reports the current and latest known versions; `/update install` runs the
+notes it in the sidebar panel (and a TUI toast) when one exists. `/superagent-update`
+reports the current and latest known versions; `/superagent-update install` runs the
 update in place — `opencode plugin update <target>` for a configured package,
 `git pull --ff-only` for a git checkout, or the `npm install ... --prefix`
 fallback documented below otherwise. Either way, **the service must restart**

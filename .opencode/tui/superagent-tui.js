@@ -300,7 +300,7 @@ const setup = async (context, deps = {}) => {
     toasted = true;
     context?.ui?.toast?.show?.({
       title: 'Superagent',
-      message: `Update available: v${snapshot.latestVersion} (run /update install)`,
+      message: `Update available: v${snapshot.latestVersion} (run /superagent-update install)`,
       variant: 'info',
     });
   };

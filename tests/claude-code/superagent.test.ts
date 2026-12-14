@@ -586,7 +586,7 @@ describe('commands', () => {
     expect(submitted).toContain('subagent_type: `superagent:councillor-beta`');
   });
 
-  test('/update reports the cached check', async ($, on) => {
+  test('/superagent-update reports the cached check', async ($, on) => {
     mock.env(on, env);
     engine(on);
     mock.store(on, {
@@ -600,9 +600,9 @@ describe('commands', () => {
     files(on);
     on('agent.register', ($: any, e: any) => ({ value: { agent: `superagent:${e.name}` } }));
     await start($);
-    const answer = await $.command.run({ command: 'update', args: '' } as any);
+    const answer = await $.command.run({ command: 'superagent-update', args: '' } as any);
     expect(answer.text).toContain('Latest known version: 9.9.10');
-    expect(answer.text).toContain('/update install');
+    expect(answer.text).toContain('/superagent-update install');
   });
 });
 
