@@ -2,8 +2,9 @@
 /**
  * The superswarm engine API this pack uses. The pack never imports
  * superswarm: superswarm publishes its API on `globalThis` before it loads
- * a pack (swarm/engine-api.js in superswarm), and this module reads it from
- * there. Every other module of the pack imports the engine from here only.
+ * a pack (swarm/engine-api.js in superswarm installs the API defined in
+ * swarm/pack-api.js), and this module reads it from there. Every other
+ * module of the pack imports the engine from here only.
  */
 
 /** The engine API major version this pack is written for. */

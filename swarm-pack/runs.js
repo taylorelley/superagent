@@ -50,17 +50,18 @@ import {
 export const readPlan = (abs, { insideRepo }) => {
   const text = fs.readFileSync(abs, 'utf8');
   if (!isRunPlan(text)) {
-    const plan = parsePlan(text);
+    const plan = parsePlan(text, abs);
     return { runPlan: flatRunPlan(plan), epicPlans: { main: plan }, flat: true };
   }
-  const runPlan = parseRunPlan(text);
+  const runPlan = parseRunPlan(text, abs);
   /** @type {Record<string, import('./plan.js').Plan>} */
   const epicPlans = {};
   const contracts = runPlan.contracts.map((c) => c.path);
   for (const e of runPlan.epics) {
     if (!e.planPath) continue;
-    const plan = parsePlan(fs.readFileSync(insideRepo(e.planPath), 'utf8'));
-    const problems = checkEpicPlan(plan, { writeGlobs: e.writeGlobs, contracts });
+    const planAbs = insideRepo(e.planPath);
+    const plan = parsePlan(fs.readFileSync(planAbs, 'utf8'), planAbs);
+    const problems = checkEpicPlan(plan, { writeGlobs: e.writeGlobs, contracts, source: planAbs });
     if (problems.length) throw new Error(`epic ${e.slug} (${e.planPath}): ${problems.join('; ')}`);
     epicPlans[e.slug] = plan;
   }
@@ -273,7 +274,7 @@ export const describeRun = (store, run) => ({
   ),
 });
 
-/** Retry an escalated task or epic. @param {Store} store @param {number} at @param {string} id */
+/** Retry a task or epic: escalated work, or stalled work with no job running. @param {Store} store @param {number} at @param {string} id */
 export const retry = (store, at, id) => retryEntity(store, at, id);
 
 /**
