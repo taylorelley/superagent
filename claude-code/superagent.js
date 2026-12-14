@@ -406,7 +406,9 @@ async function checkForUpdate($) {
     }
   }
   if (state.update?.updateAvailable) {
-    $.ui.toast(`Superagent v${state.update.latestVersion} is available — run /superagent-update install`);
+    $.ui.toast(
+      `Superagent v${state.update.latestVersion} is available — run /superagent-update install`,
+    );
     $.ui.invalidate('ui.render');
   }
 }
