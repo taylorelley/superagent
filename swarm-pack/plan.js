@@ -5,11 +5,23 @@
  */
 
 /**
- * @typedef {{ n: number, title: string, brief: string, writeGlobs: string[], readGlobs: string[], verify: string | null, deps: number[] }} PlanTask
- * @typedef {{ title: string, tasks: PlanTask[] }} Plan
+ * @typedef {{ line: number, text: string }} SourceLine a plan line's 1-based number and raw text
+ * @typedef {{ n: number, title: string, brief: string, writeGlobs: string[], readGlobs: string[], verify: string | null, deps: number[], line?: number, fileLines?: Record<string, SourceLine> }} PlanTask
+ * @typedef {{ title: string, tasks: PlanTask[], source?: string }} Plan
  */
 
 export class PlanError extends Error {}
+
+/**
+ * Prefix an error message with where in the plan it happened, quoting the
+ * offending line: `plan.md:42: <message> — <line>`. Without a source path
+ * (an in-memory plan) it reads `line 42: ...`.
+ * @param {string | undefined} source plan path, when known
+ * @param {SourceLine | undefined} loc the offending line, when known
+ * @param {string} message
+ */
+export const withSourceLine = (source, loc, message) =>
+  loc ? `${source ? `${source}:` : 'line '}${loc.line}: ${message} — ${loc.text.trim()}` : message;
 
 const TASK_HEADING = /^#+[ \t]+Task[ \t]+(\d+)\b[ \t]*[:.\-—]?[ \t]*(.*)$/;
 const ANY_HEADING = /^#+\s/;
@@ -51,23 +63,27 @@ export const createFenceTracker = () => {
 
 /**
  * @param {string} text
+ * @param {string} [source] plan path, quoted in error messages when known
  * @returns {Plan}
  */
-export const parsePlan = (text) => {
+export const parsePlan = (text, source = undefined) => {
   const lines = text.split(/\r?\n/);
   const titleLine = lines.find((line) => /^#\s+/.test(line));
   const title = titleLine ? titleLine.replace(/^#\s+/, '').trim() : 'Untitled plan';
 
-  /** @type {{ n: number, title: string, lines: string[], files: string[], verify: string | null }[]} */
+  /** @type {{ n: number, title: string, line: number, text: string, lines: string[], files: string[], fileLines: Record<string, SourceLine>, verify: string | null }[]} */
   const sections = [];
   /** @type {Map<number, number[]>} */
   const deps = new Map();
+  /** @type {Map<number, SourceLine>} */
+  const depLines = new Map();
   const fence = createFenceTracker();
   let inDeps = false;
   /** @type {(typeof sections)[number] | null} */
   let current = null;
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
+    const loc = { line: index + 1, text: line };
     if (fence.step(line)) {
       current?.lines.push(line);
       continue;
@@ -78,8 +94,11 @@ export const parsePlan = (text) => {
         current = {
           n: Number(heading[1]),
           title: heading[2].trim(),
+          line: loc.line,
+          text: loc.text,
           lines: [],
           files: [],
+          fileLines: {},
           verify: null,
         };
         sections.push(current);
@@ -91,10 +110,14 @@ export const parsePlan = (text) => {
       } else if (ANY_HEADING.test(line) && !current) {
         inDeps = false;
       }
-      if (inDeps && line.trim().startsWith('|')) readDepsRow(line, deps);
+      if (inDeps && line.trim().startsWith('|')) readDepsRow(line, deps, depLines, loc);
       if (current) {
         const file = line.match(FILE_LINE);
-        if (file) current.files.push(file[1].replace(/:\d+(?:-\d+)?$/, ''));
+        if (file) {
+          const glob = file[1].replace(/:\d+(?:-\d+)?$/, '');
+          current.files.push(glob);
+          current.fileLines[glob] ??= loc;
+        }
         const verify = line.match(VERIFY_LINE);
         if (verify) current.verify = verify[1];
       }
@@ -105,11 +128,17 @@ export const parsePlan = (text) => {
   if (!sections.length) throw new PlanError('no "### Task N" headings found');
   const seen = new Set();
   for (const s of sections) {
-    if (seen.has(s.n)) throw new PlanError(`Task ${s.n} appears more than once`);
+    const loc = { line: s.line, text: s.text };
+    if (seen.has(s.n))
+      throw new PlanError(withSourceLine(source, loc, `Task ${s.n} appears more than once`));
     seen.add(s.n);
     if (!s.files.length) {
       throw new PlanError(
-        `Task ${s.n} has no Files: entries; swarm tasks need them to lock and scope-check writes`,
+        withSourceLine(
+          source,
+          loc,
+          `Task ${s.n} has no Files: entries; swarm tasks need them to lock and scope-check writes`,
+        ),
       );
     }
   }
@@ -124,24 +153,33 @@ export const parsePlan = (text) => {
       readGlobs: [],
       verify: s.verify,
       deps: deps.get(s.n) ?? [],
+      line: s.line,
+      fileLines: s.fileLines,
     }))
     .sort((a, b) => a.n - b.n);
 
   for (const t of tasks) {
     for (const d of t.deps) {
-      if (d === t.n) throw new PlanError(`Task ${t.n} depends on itself`);
-      if (!seen.has(d)) throw new PlanError(`Task ${t.n} depends on unknown task ${d}`);
+      const loc = depLines.get(t.n);
+      if (d === t.n)
+        throw new PlanError(withSourceLine(source, loc, `Task ${t.n} depends on itself`));
+      if (!seen.has(d))
+        throw new PlanError(
+          withSourceLine(source, loc, `Task ${t.n} depends on unknown task ${d}`),
+        );
     }
   }
-  assertAcyclic(tasks);
-  return { title, tasks };
+  assertAcyclic(tasks, source, new Map(sections.map((s) => [s.n, { line: s.line, text: s.text }])));
+  return { title, tasks, ...(source ? { source } : {}) };
 };
 
 /**
  * @param {string} line
  * @param {Map<number, number[]>} deps
+ * @param {Map<number, SourceLine>} depLines
+ * @param {SourceLine} loc
  */
-const readDepsRow = (line, deps) => {
+const readDepsRow = (line, deps, depLines, loc) => {
   const cells = line
     .split('|')
     .slice(1, -1)
@@ -151,6 +189,7 @@ const readDepsRow = (line, deps) => {
   if (!task) return;
   const numbers = cells[2].match(/\d+/g) ?? [];
   deps.set(Number(task[1]), [...new Set(numbers.map(Number))]);
+  depLines.set(Number(task[1]), loc);
 };
 
 /** @param {string[]} lines */
@@ -160,14 +199,16 @@ const trimTrailingBlank = (lines) => {
   return lines.slice(0, end);
 };
 
-/** @param {PlanTask[]} tasks */
-const assertAcyclic = (tasks) => {
+/** @param {PlanTask[]} tasks @param {string} [source] @param {Map<number, SourceLine>} [headings] */
+const assertAcyclic = (tasks, source = undefined, headings = new Map()) => {
   const byN = new Map(tasks.map((t) => [t.n, t]));
   const state = new Map();
   const visit = (/** @type {number} */ n, /** @type {number[]} */ trail) => {
     if (state.get(n) === 'done') return;
     if (state.get(n) === 'active') {
-      throw new PlanError(`dependency cycle: ${[...trail, n].join(' → ')}`);
+      throw new PlanError(
+        withSourceLine(source, headings.get(n), `dependency cycle: ${[...trail, n].join(' → ')}`),
+      );
     }
     state.set(n, 'active');
     for (const d of byN.get(n)?.deps ?? []) visit(d, [...trail, n]);

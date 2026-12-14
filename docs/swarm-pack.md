@@ -33,7 +33,8 @@ order, at:
 ## The contract
 
 The pack implements superswarm's workflow pack interface, **engine API 1**
-(`swarm/workflows.js` in superswarm). It never imports superswarm: before it
+(defined in superswarm's `swarm/pack-api.js`; `swarm/workflows.js` aliases
+it). It never imports superswarm: before it
 loads a pack, superswarm publishes its engine API on
 `globalThis[Symbol.for('superswarm.engine-api')]`, and `swarm-pack/engine.js`
 reads it from there and refuses to load under any other API version. Every

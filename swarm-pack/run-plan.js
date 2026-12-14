@@ -7,12 +7,14 @@
  * or written by the lead in a PLAN_EPIC job. Pure: text in, data out.
  */
 import { globMatches, globsOverlap } from './engine.js';
-import { criticalPathLengths, createFenceTracker } from './plan.js';
+import { criticalPathLengths, createFenceTracker, withSourceLine } from './plan.js';
 
 /**
  * @typedef {{ path: string, content: string }} Contract
  * @typedef {{ slug: string, title: string, goal: string, deps: string[], writeGlobs: string[], verify: string | null, planPath: string | null }} EpicSpec
  * @typedef {{ title: string, contracts: Contract[], epics: EpicSpec[] }} RunPlan
+ * @typedef {{ line: number, text: string }} SourceLine
+ * @typedef {{ heading?: SourceLine, writes?: SourceLine, deps?: SourceLine }} EpicLocs
  */
 
 export class RunPlanError extends Error {}
@@ -37,17 +39,20 @@ const backticked = (text) => [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1].tr
 
 /**
  * @param {string} text
+ * @param {string} [source] plan path, quoted in error messages when known
  * @returns {RunPlan}
  */
-export const parseRunPlan = (text) => {
+export const parseRunPlan = (text, source = undefined) => {
   const lines = text.split(/\r?\n/);
   const titleLine = lines.find((line) => /^#\s+/.test(line));
   const title = titleLine ? titleLine.replace(/^#\s+/, '').trim() : 'Untitled run plan';
 
-  /** @type {{ path: string, content: string[] | null, inBlock: boolean }[]} */
+  /** @type {{ path: string, content: string[] | null, inBlock: boolean, loc: SourceLine }[]} */
   const contracts = [];
   /** @type {(EpicSpec & { body: string[] })[]} */
   const epics = [];
+  /** @type {EpicLocs[]} line locations per epic, aligned with `epics`; stripped before return */
+  const epicLocs = [];
   /** @type {'none' | 'contracts' | 'epics'} */
   let section = 'none';
   const fence = createFenceTracker();
@@ -56,7 +61,8 @@ export const parseRunPlan = (text) => {
   /** @type {(typeof epics)[number] | null} */
   let epic = null;
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
+    const loc = { line: index + 1, text: line };
     const wasInFence = fence.inFence;
     if (fence.step(line)) {
       if (contract && contract.content === null && !wasInFence) {
@@ -86,7 +92,7 @@ export const parseRunPlan = (text) => {
     if (section === 'contracts') {
       const c = line.match(CONTRACT_HEADING);
       if (c) {
-        contract = { path: c[1].trim(), content: null, inBlock: false };
+        contract = { path: c[1].trim(), content: null, inBlock: false, loc };
         contracts.push(contract);
       }
       continue;
@@ -105,19 +111,24 @@ export const parseRunPlan = (text) => {
           body: [],
         };
         epics.push(epic);
+        epicLocs.push({ heading: loc });
         continue;
       }
       if (!epic) continue;
+      const locs = /** @type {EpicLocs} */ (epicLocs[epicLocs.length - 1]);
       const field = line.match(FIELD);
       if (field) {
         const [, name, value] = field;
         if (name === 'Depends on') {
+          locs.deps = loc;
           const listed = value.replace(/`/g, '').trim();
           epic.deps = /^(none|[—–-]+)?$/i.test(listed)
             ? []
             : [...new Set(listed.split(/[,\s]+/).filter(Boolean))];
-        } else if (name === 'Writes') epic.writeGlobs = backticked(value);
-        else if (name === 'Verify') epic.verify = backticked(value)[0] ?? null;
+        } else if (name === 'Writes') {
+          locs.writes = loc;
+          epic.writeGlobs = backticked(value);
+        } else if (name === 'Verify') epic.verify = backticked(value)[0] ?? null;
         else if (name === 'Plan') epic.planPath = backticked(value)[0] ?? null;
         continue;
       }
@@ -130,84 +141,156 @@ export const parseRunPlan = (text) => {
     title,
     contracts: contracts.map((c) => {
       if (c.content === null) {
-        throw new RunPlanError(`contract ${c.path} has no code block with its content`);
+        throw new RunPlanError(
+          withSourceLine(source, c.loc, `contract ${c.path} has no code block with its content`),
+        );
       }
       return { path: c.path, content: `${c.content.join('\n')}\n` };
     }),
     epics: epics.map(({ body, ...e }) => ({ ...e, goal: body.join('\n').trim() })),
   };
-  validateRunPlan(plan);
+  validateRunPlan(
+    plan,
+    epicLocs,
+    contracts.map((c) => c.loc),
+    source,
+  );
   return plan;
 };
 
-/** @param {RunPlan} plan */
-const validateRunPlan = (plan) => {
+/**
+ * @param {RunPlan} plan
+ * @param {EpicLocs[]} epicLocs per-epic line locations, aligned with `plan.epics`
+ * @param {SourceLine[]} contractLocs per-contract heading lines, aligned with `plan.contracts`
+ * @param {string} [source]
+ */
+const validateRunPlan = (plan, epicLocs, contractLocs, source = undefined) => {
   if (!plan.epics.length) throw new RunPlanError('the ## Epics section has no "### Epic" headings');
+  /** @param {number} i @returns {EpicLocs} */
+  const locsOf = (i) => epicLocs[i] ?? {};
   const contractPaths = new Set();
-  for (const c of plan.contracts) {
+  plan.contracts.forEach((c, i) => {
     if (/[*?[\]{}]/.test(c.path) || c.path.startsWith('/') || c.path.split('/').includes('..')) {
-      throw new RunPlanError(`contract path ${c.path} must be a plain relative file path`);
+      throw new RunPlanError(
+        withSourceLine(
+          source,
+          contractLocs[i],
+          `contract path ${c.path} must be a plain relative file path`,
+        ),
+      );
     }
-    if (contractPaths.has(c.path)) throw new RunPlanError(`contract ${c.path} appears twice`);
+    if (contractPaths.has(c.path))
+      throw new RunPlanError(
+        withSourceLine(source, contractLocs[i], `contract ${c.path} appears twice`),
+      );
     contractPaths.add(c.path);
-  }
+  });
   const slugs = new Set();
-  for (const e of plan.epics) {
+  plan.epics.forEach((e, i) => {
+    const locs = locsOf(i);
     if (!SLUG.test(e.slug)) {
       throw new RunPlanError(
-        `epic slug "${e.slug}" must be lowercase letters, digits and dashes (at most 40)`,
+        withSourceLine(
+          source,
+          locs.heading,
+          `epic slug "${e.slug}" must be lowercase letters, digits and dashes (at most 40)`,
+        ),
       );
     }
     if (e.slug === 'none') {
-      throw new RunPlanError('"none" cannot name an epic: **Depends on:** none means no epics');
+      throw new RunPlanError(
+        withSourceLine(
+          source,
+          locs.heading,
+          '"none" cannot name an epic: **Depends on:** none means no epics',
+        ),
+      );
     }
-    if (slugs.has(e.slug)) throw new RunPlanError(`epic ${e.slug} appears twice`);
+    if (slugs.has(e.slug))
+      throw new RunPlanError(withSourceLine(source, locs.heading, `epic ${e.slug} appears twice`));
     slugs.add(e.slug);
     if (!e.writeGlobs.length) {
-      throw new RunPlanError(`epic ${e.slug} has no **Writes:** paths`);
+      throw new RunPlanError(
+        withSourceLine(
+          source,
+          locs.writes ?? locs.heading,
+          `epic ${e.slug} has no **Writes:** paths`,
+        ),
+      );
     }
     for (const c of plan.contracts) {
       if (e.writeGlobs.some((g) => globMatches(g, c.path))) {
         throw new RunPlanError(
-          `epic ${e.slug} may write contract ${c.path}; contracts change only by an architect decision`,
+          withSourceLine(
+            source,
+            locs.writes ?? locs.heading,
+            `epic ${e.slug} may write contract ${c.path}; contracts change only by an architect decision`,
+          ),
         );
       }
     }
-  }
-  for (const e of plan.epics) {
+  });
+  plan.epics.forEach((e, i) => {
+    const locs = locsOf(i);
     for (const d of e.deps) {
-      if (d === e.slug) throw new RunPlanError(`epic ${e.slug} depends on itself`);
-      if (!slugs.has(d)) throw new RunPlanError(`epic ${e.slug} depends on unknown epic ${d}`);
+      if (d === e.slug)
+        throw new RunPlanError(
+          withSourceLine(source, locs.deps ?? locs.heading, `epic ${e.slug} depends on itself`),
+        );
+      if (!slugs.has(d))
+        throw new RunPlanError(
+          withSourceLine(
+            source,
+            locs.deps ?? locs.heading,
+            `epic ${e.slug} depends on unknown epic ${d}`,
+          ),
+        );
     }
-  }
-  assertAcyclic(plan.epics);
+  });
+  assertAcyclic(plan.epics, epicLocs, source);
   const reach = reachability(plan.epics);
-  for (const a of plan.epics) {
-    for (const b of plan.epics) {
+  plan.epics.forEach((a, ai) => {
+    for (const [bi, b] of plan.epics.entries()) {
       if (a.slug >= b.slug) continue;
       if (reach(a.slug, b.slug) || reach(b.slug, a.slug)) continue;
       const clash = a.writeGlobs.find((g) => b.writeGlobs.some((h) => globsOverlap(g, h)));
       if (clash) {
+        const locs = locsOf(bi);
         throw new RunPlanError(
-          `epics ${a.slug} and ${b.slug} can run at the same time but both may write ${clash}; ` +
-            'make one depend on the other or split the paths',
+          withSourceLine(
+            source,
+            locs.writes ?? locs.heading ?? locsOf(ai).writes,
+            `epics ${a.slug} and ${b.slug} can run at the same time but both may write ${clash}; ` +
+              'make one depend on the other or split the paths',
+          ),
         );
       }
     }
-  }
+  });
 };
 
 /** @param {EpicSpec[]} epics */
 const epicNumbers = (epics) => new Map(epics.map((e, i) => [e.slug, i + 1]));
 
-/** @param {EpicSpec[]} epics */
-const assertAcyclic = (epics) => {
+/**
+ * @param {EpicSpec[]} epics
+ * @param {EpicLocs[]} [epicLocs]
+ * @param {string} [source]
+ */
+const assertAcyclic = (epics, epicLocs = [], source = undefined) => {
   const bySlug = new Map(epics.map((e) => [e.slug, e]));
   const state = new Map();
   const visit = (/** @type {string} */ slug, /** @type {string[]} */ trail) => {
     if (state.get(slug) === 'done') return;
     if (state.get(slug) === 'active') {
-      throw new RunPlanError(`epic dependency cycle: ${[...trail, slug].join(' → ')}`);
+      const i = epics.findIndex((e) => e.slug === slug);
+      throw new RunPlanError(
+        withSourceLine(
+          source,
+          epicLocs[i]?.heading,
+          `epic dependency cycle: ${[...trail, slug].join(' → ')}`,
+        ),
+      );
     }
     state.set(slug, 'active');
     for (const d of bySlug.get(slug)?.deps ?? []) visit(d, [...trail, slug]);
@@ -253,21 +336,33 @@ export const epicChainLengths = (epics) => {
 /**
  * What is wrong with an epic's task plan, as lines for the lead to fix.
  * Every file a task names must fall inside the epic's write paths, and no
- * task may name a contract.
+ * task may name a contract. Pass `source` (the plan path, as `swarm start`
+ * does) to prefix each problem with the offending plan line.
  * @param {import('./plan.js').Plan} plan
- * @param {{ writeGlobs: string[], contracts: string[] }} epic
+ * @param {{ writeGlobs: string[], contracts: string[], source?: string }} epic
  * @returns {string[]}
  */
-export const checkEpicPlan = (plan, { writeGlobs, contracts }) => {
+export const checkEpicPlan = (plan, { writeGlobs, contracts, source = undefined }) => {
   /** @type {string[]} */
   const problems = [];
   for (const t of plan.tasks) {
     for (const file of t.writeGlobs) {
+      const loc = source ? t.fileLines?.[file] : undefined;
       if (contracts.some((c) => globMatches(file, c) || globMatches(c, file))) {
-        problems.push(`Task ${t.n} names contract ${file}; contracts are read-only for tasks`);
+        problems.push(
+          withSourceLine(
+            source,
+            loc,
+            `Task ${t.n} names contract ${file}; contracts are read-only for tasks`,
+          ),
+        );
       } else if (!globWithin(file, writeGlobs)) {
         problems.push(
-          `Task ${t.n} names ${file}, outside this epic's paths (${writeGlobs.join(', ')})`,
+          withSourceLine(
+            source,
+            loc,
+            `Task ${t.n} names ${file}, outside this epic's paths (${writeGlobs.join(', ')})`,
+          ),
         );
       }
     }

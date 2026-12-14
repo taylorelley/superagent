@@ -680,14 +680,82 @@ const resumeIfPaused = (store, at, runId) => {
   }
 };
 
-/** Retry an escalated task from scratch, or an escalated epic from its final review. @param {Store} store @param {number} at @param {string} id */
+/**
+ * Put a task back to BLOCKED with cleared runtime state and no pending
+ * jobs: retrying it must not start it ahead of its unmerged dependencies.
+ * @param {Store} store @param {number} at @param {any} task
+ */
+const reblockTask = (store, at, task) => {
+  store.run(
+    `UPDATE jobs SET status = 'CANCELLED', updated_at = ?
+     WHERE task_id = ? AND status IN ('BLOCKED', 'READY')`,
+    at,
+    task.id,
+  );
+  setTask(store, at, task.id, {
+    status: 'BLOCKED',
+    reason: null,
+    fix_round: 0,
+    fork_sha: null,
+    head_sha: null,
+    agent_session: null,
+    agent_node: null,
+    report: null,
+    findings: null,
+    queued_at: null,
+  });
+};
+
+/** How many of a task's dependencies are not merged yet. @param {Store} store @param {string} taskId */
+const unmergedDeps = (store, taskId) =>
+  store.get(
+    `SELECT COUNT(*) AS c FROM task_deps d JOIN tasks u ON u.id = d.depends_on_task_id
+     WHERE d.task_id = ? AND u.status != 'MERGED'`,
+    taskId,
+  ).c;
+
+/** The leased (running) job for a task or epic, if any. @param {Store} store @param {string} column @param {string} id */
+const leasedJob = (store, column, id) => {
+  // `column` is interpolated into the SQL, so only the two known job-owner
+  // columns may ever reach this helper.
+  if (!['task_id', 'epic_id'].includes(column)) throw new Error(`leasedJob: bad column ${column}`);
+  return store.get(
+    `SELECT id, kind FROM jobs WHERE ${column} = ? AND status = 'LEASED' ORDER BY created_at, id LIMIT 1`,
+    id,
+  );
+};
+
+/**
+ * Operator retry (`superswarm retry <id>`), superswarm#8 #2: requeue work
+ * that is stalled, not only work that has escalated. Policy:
+ *
+ * - A task may be retried from BLOCKED, READY, IMPLEMENTING, IN_REVIEW,
+ *   FIXING or ESCALATED when no job for it is leased. Retry cancels its
+ *   pending jobs and restarts it from scratch (restartTask: fix_round 0,
+ *   fork/head/session/report/findings cleared, fresh IMPLEMENT job, so the
+ *   engine's per-job attempt counter starts over for the new job). A task
+ *   whose dependencies are not all merged is instead re-blocked with the
+ *   same cleared state and no job, so retry never starts work early.
+ * - An epic may be retried from PLANNING (fresh PLAN_EPIC), EXECUTING
+ *   (each runnable task restarted, each dependent re-blocked with cleared
+ *   runtime state, merged tasks untouched), FINAL_REVIEW / FINAL_FIX /
+ *   FINAL_RE_REVIEW (fresh final review), or ESCALATED (previous
+ *   behaviour), when no job for it is leased.
+ * - Budgets and history are not reset: run spend, event history and past
+ *   rulings stay. The adjudication counter resets only when a task is
+ *   retried from ESCALATED (directly or via its epic), as before; other
+ *   retries preserve it.
+ * - Refused, naming the blocking state: a leased/running job; a task
+ *   MERGED, CANCELLED or QUEUED awaiting merge; an epic INTEGRATING,
+ *   INTEGRATED, ABORTED, or BLOCKED on dependencies not yet integrated;
+ *   an EXECUTING epic with a task QUEUED awaiting merge, or with a task
+ *   awaiting its approved contract change (the direct-task-retry gate).
+ * @param {Store} store @param {number} at @param {string} id
+ */
 export const retryEntity = (store, at, id) =>
   store.tx(() => {
     const task = getTask(store, id);
     if (task) {
-      if (task.status !== 'ESCALATED') {
-        throw new Error(`task ${task.n} is ${task.status}; only an escalated task can be retried`);
-      }
       const pending = getRun(store, task.run_id)?.pending_contract;
       if (pending && JSON.parse(pending).taskId === id) {
         throw Object.assign(
@@ -697,43 +765,149 @@ export const retryEntity = (store, at, id) =>
           { status: 409 },
         );
       }
-      restartTask(store, at, task, { adjudications: 0 });
+      if (['MERGED', 'CANCELLED'].includes(task.status)) {
+        throw new Error(
+          `task ${task.n} is ${task.status}; only an escalated task can be retried from scratch, or a stalled task with no job running`,
+        );
+      }
+      if (task.status === 'QUEUED') {
+        throw new Error(
+          `task ${task.n} is QUEUED awaiting merge; only an escalated task can be retried from scratch, or a stalled task with no job running — retry it after the merge lands or escalates`,
+        );
+      }
+      const leased = leasedJob(store, 'task_id', id);
+      if (leased) {
+        throw new Error(
+          `task ${task.n} is ${task.status} with job ${leased.id} (${leased.kind}) leased and running; only an escalated task can be retried, and not while a job is running`,
+        );
+      }
+      if (unmergedDeps(store, id) > 0) {
+        reblockTask(store, at, task);
+      } else {
+        restartTask(store, at, task, task.status === 'ESCALATED' ? { adjudications: 0 } : {});
+      }
       emit(store, at, task.run_id, 'TASK', id, 'RETRIED');
       resumeIfPaused(store, at, task.run_id);
       return { kind: /** @type {const} */ ('task'), n: task.n };
     }
     const epic = getEpic(store, id);
     if (epic) {
-      if (epic.status !== 'ESCALATED') {
+      const leased = leasedJob(store, 'epic_id', id);
+      if (leased) {
         throw new Error(
-          `epic ${epic.slug} is ${epic.status}; only an escalated epic can be retried`,
+          `epic ${epic.slug} has job ${leased.id} (${leased.kind}) leased and running; only an escalated epic can be retried, and not while a job is running`,
         );
       }
+      if (['INTEGRATED', 'ABORTED'].includes(epic.status)) {
+        throw new Error(
+          `epic ${epic.slug} is ${epic.status}; only an escalated epic can be retried, or a stalled epic with no job running`,
+        );
+      }
+      if (epic.status === 'BLOCKED') {
+        throw new Error(
+          `epic ${epic.slug} is BLOCKED waiting for its dependencies to integrate; only an escalated epic can be retried, or a stalled epic with no job running — retry it once its dependencies land`,
+        );
+      }
+      if (epic.status === 'INTEGRATING') {
+        throw new Error(
+          `epic ${epic.slug} is INTEGRATING into the run branch; only an escalated epic can be retried, or a stalled epic with no job running — retry it after integration lands or escalates`,
+        );
+      }
+      /** Cancel an epic's own pending jobs (never a leased one: checked above). */
+      const cancelEpicJobs = () =>
+        store.run(
+          `UPDATE jobs SET status = 'CANCELLED', updated_at = ?
+           WHERE epic_id = ? AND task_id IS NULL AND status IN ('BLOCKED', 'READY')`,
+          at,
+          id,
+        );
+      /** Requeue the epic's final review (the old escalated-epic path). */
+      const requeueFinalReview = () => {
+        cancelEpicJobs();
+        setEpic(store, at, id, {
+          status: 'FINAL_REVIEW',
+          reason: null,
+          final_head: null,
+          final_findings: null,
+        });
+        insertJob(store, at, {
+          runId: epic.run_id,
+          epicId: id,
+          kind: 'FINAL_REVIEW',
+          agent: AGENT_FOR.FINAL_REVIEW,
+          priority: REVIEW_BOOST * 2,
+          input: { title: epic.title, base: epic.fork_sha, head: epic.tip_sha, stage: 'review' },
+        });
+        emit(store, at, epic.run_id, 'EPIC', id, 'RETRIED');
+        resumeIfPaused(store, at, epic.run_id);
+        return { kind: /** @type {const} */ ('epic') };
+      };
       const planned = store.get('SELECT COUNT(*) AS c FROM tasks WHERE epic_id = ?', id).c > 0;
       if (!planned) {
+        if (!['ESCALATED', 'PLANNING'].includes(epic.status)) {
+          throw new Error(
+            `epic ${epic.slug} is ${epic.status}; only an escalated epic can be retried, or a stalled epic with no job running`,
+          );
+        }
+        cancelEpicJobs();
         setEpic(store, at, id, { status: 'PLANNING', reason: null });
         insertJob(store, at, planEpicJob(store, getEpic(store, id)));
         emit(store, at, epic.run_id, 'EPIC', id, 'RETRIED');
         resumeIfPaused(store, at, epic.run_id);
         return { kind: /** @type {const} */ ('epic'), replanned: true };
       }
-      setEpic(store, at, id, {
-        status: 'FINAL_REVIEW',
-        reason: null,
-        final_head: null,
-        final_findings: null,
-      });
-      insertJob(store, at, {
-        runId: epic.run_id,
-        epicId: id,
-        kind: 'FINAL_REVIEW',
-        agent: AGENT_FOR.FINAL_REVIEW,
-        priority: REVIEW_BOOST * 2,
-        input: { title: epic.title, base: epic.fork_sha, head: epic.tip_sha, stage: 'review' },
-      });
-      emit(store, at, epic.run_id, 'EPIC', id, 'RETRIED');
-      resumeIfPaused(store, at, epic.run_id);
-      return { kind: /** @type {const} */ ('epic') };
+      if (epic.status === 'PLANNING') {
+        // Tasks already planned but the epic is (back) in PLANNING: replanning
+        // would discard the task list, so refuse and point at task retry.
+        const n = store.get('SELECT COUNT(*) AS c FROM tasks WHERE epic_id = ?', id).c;
+        throw new Error(
+          `epic ${epic.slug} is PLANNING with ${n} task(s) already planned; retry a task by id instead`,
+        );
+      }
+      if (['ESCALATED', 'FINAL_REVIEW', 'FINAL_FIX', 'FINAL_RE_REVIEW'].includes(epic.status)) {
+        return requeueFinalReview();
+      }
+      if (epic.status === 'EXECUTING') {
+        const queued = store.get(
+          `SELECT n FROM tasks WHERE epic_id = ? AND status = 'QUEUED' ORDER BY n LIMIT 1`,
+          id,
+        );
+        if (queued) {
+          throw new Error(
+            `epic ${epic.slug} has task ${queued.n} QUEUED awaiting merge; only an escalated epic can be retried, or a stalled epic with no job running — retry the epic after task ${queued.n} merges or escalates`,
+          );
+        }
+        const tasks = store.all(
+          `SELECT * FROM tasks WHERE epic_id = ? AND status NOT IN ('MERGED', 'CANCELLED') ORDER BY n`,
+          id,
+        );
+        const pendingContract = getRun(store, epic.run_id)?.pending_contract;
+        if (pendingContract) {
+          const pendingTask = tasks.find((t) => t.id === JSON.parse(pendingContract).taskId);
+          if (pendingTask) {
+            throw Object.assign(
+              new Error(
+                `task ${pendingTask.n} is waiting for its approved contract change; it restarts on its own once the change lands — retry the epic afterwards`,
+              ),
+              { status: 409 },
+            );
+          }
+        }
+        for (const t of tasks) {
+          if (unmergedDeps(store, t.id) === 0) {
+            restartTask(store, at, t, t.status === 'ESCALATED' ? { adjudications: 0 } : {});
+          } else {
+            reblockTask(store, at, t);
+          }
+        }
+        emit(store, at, epic.run_id, 'EPIC', id, 'RETRIED');
+        resumeIfPaused(store, at, epic.run_id);
+        maybeFinishEpic(store, at, id);
+        return { kind: /** @type {const} */ ('epic') };
+      }
+      throw new Error(
+        `epic ${epic.slug} is ${epic.status}; only an escalated epic can be retried, or a stalled epic with no job running`,
+      );
     }
     throw new Error(`no task or epic with id ${id}`);
   });

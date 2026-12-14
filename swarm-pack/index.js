@@ -41,7 +41,7 @@ import {
   panelSnapshot,
 } from './runs.js';
 
-/** @type {any} superswarm's `WorkflowPack` (swarm/workflows.js in superswarm) */
+/** @type {any} superswarm's `WorkflowPack` (defined once in swarm/pack-api.js in superswarm; swarm/workflows.js aliases it) */
 const pack = {
   id: 'superagent',
   /** Superagent's own version: the pack is released with it. */
